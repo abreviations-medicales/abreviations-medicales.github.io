@@ -1,698 +1,313 @@
-// Constantes pour les sélecteurs DOM
-const searchInput = document.getElementById("searchInput");
-const resultsList = document.getElementById("resultsList");
+/* ==========================================================================
+   CE QUI SE PASSE QUAND ON CLIQUE OU QU'ON ÉCRIT
+   La page se consulte seulement : rien ici ne modifie les fiches.
+   ========================================================================== */
 
-// Variables pour les filtres actifs
-let activeLetterFilter = null;
-let activeLetterButton = null;
-let activeCategoryFilter = null;
-let activeCategoryButton = null;
-let activeTypeButton = null;
-let activeTypeFilter = null;
-let activeSymbolButton = null;
-let activeSymbolFilter = null;
+(() => {
+  "use strict";
 
-function applyActiveFilters(data) {
-  console.log("Applying active filters...");
+  const $ = id => document.getElementById(id);
+  const champ = $("recherche"), effacer = $("effacer"), lettres = $("lettres");
+  const nombre = $("nombre"), liste = $("liste"), pages = $("pages"), cadre = $("fiche");
+  const SYMBOLES = "Symboles";
 
-  // Create a set to track the abbreviations that have been added under the active type
-  const addedAbbreviations = new Set();
+  /* Pour changer le nombre d'abréviations par page */
+  const PAR_PAGE = 20;
 
-  // Create a set to track the active types
-  const activeTypes = new Set();
+  /* Ce qui est choisi en ce moment à l'écran. Lettre vide = toutes les abréviations.
+     Pour changer la lettre choisie à l'ouverture : lettre: "A" par exemple */
+  const etat = { lettre: "", mot: "", specialite: "", type: "", fiche: null, page: 0 };
+  let resultats = [];
 
-  // Check if the "Symbole" filter is active
-  const isSymbolFilterActive = activeSymbolFilter === "SYMBOLE";
 
-  // Filter the results based on the active filters
-  const filteredResults = data.filter(item => {
-    const letterMatches = !activeLetterButton || item.abreviation.charAt(0).toLowerCase() === activeLetterButton.toLowerCase();
-    const categoryMatches = !activeCategoryFilter || (item.categorie && item.categorie.includes(activeCategoryFilter));
-    const typeMatches = !activeTypeFilter || (item.type && item.type.includes(activeTypeFilter));
+  /* ===== 01 — COMPARER DES MOTS =====
+     « artere » trouve « Artère », « ACE » trouve « A.C.E. »,
+     et « avant bras » ou « avantbras » trouvent « Avant-Bras ». */
 
-    if (isSymbolFilterActive && item.type === "SYMBOLE") {
-      activeTypes.add("SYMBOLE"); // Add "SYMBOLE" to the active types
-      return true;
-    }
+  const simplifier = t => t.toLowerCase().replace(/œ/g, "oe").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[’‘]/g, "'");
+  const sansPoints = t => simplifier(t).replace(/[.\s-]/g, ""); /* enlève aussi les espaces et les traits d'union */
 
-    if (letterMatches && categoryMatches && typeMatches) {
-      activeTypes.add(item.type); // Add the item's type to the active types
-
-      // Check if the abbreviation has already been added under the active type
-      if (typeMatches) {
-        if (!addedAbbreviations.has(item.abreviation)) {
-          addedAbbreviations.add(item.abreviation);
-          return true;
-        }
-      }
-    }
-
-    return false;
-  });
-
-  // If "SYMBOLE" is in activeTypes, clear other active types
-  if (activeTypes.has("SYMBOLE")) {
-    activeTypes.clear();
-    activeTypes.add("SYMBOLE");
+  /* Le mot cherché, en acceptant qu'un espace ou un trait d'union soit oublié ou remplacé */
+  function motif(mot) {
+    const exact = t => t.replace(/[.*+?^${}()|[\]\\\/-]/g, "\\$&");
+    const morceaux = simplifier(mot).split(/[\s\-'.,\/]+/).filter(Boolean);
+    if (!morceaux.length) return exact(simplifier(mot));
+    return morceaux.map(m => [...m].map(exact).join("-?")).join("[\\s\\-'.,\\/]*");
   }
 
-  // Filter the results again to ensure only one type is active
-  const finalFilteredResults = filteredResults.filter(item => {
-    return activeTypes.has("SYMBOLE") || activeTypes.has(item.type);
-  });
+  const proteger = t => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-  displayResults(finalFilteredResults);
-}
-
-function sortDataAlphabeticallyWithFallback(data) {
-  // Divisez les données en deux groupes : celles avec une catégorie "type" et celles sans
-  const withTypeCategory = data.filter(item => item.type !== undefined && item.type !== null);
-  const withoutTypeCategory = data.filter(item => item.type === undefined || item.type === null);
-
-  // Triez d'abord les éléments avec une catégorie "type" par abréviation
-  const sortedWithTypeCategory = withTypeCategory.sort((a, b) => a.abreviation.localeCompare(b.abreviation));
-
-  // Ensuite, triez les éléments sans catégorie "type" comme s'ils avaient la catégorie "symbole"
-  const sortedWithoutTypeCategory = withoutTypeCategory.sort((a, b) => {
-    if (a.type === "SYMBOLE" && b.type !== "SYMBOLE") {
-      return 1; // "a" (SYMBOLE) va à la fin
-    } else if (a.type !== "SYMBOLE" && b.type === "SYMBOLE") {
-      return -1; // "b" (SYMBOLE) va à la fin
-    } else {
-      // Si les deux ont la même catégorie ou aucune catégorie, triez par abréviation
-      return a.abreviation.localeCompare(b.abreviation);
-    }
-  });
-
-  // Fusionnez les deux groupes triés
-  const sortedData = sortedWithTypeCategory.concat(sortedWithoutTypeCategory);
-
-  return sortedData;
-}
-
-function displaySearchResults(results) {
-  resultsList.innerHTML = '';
-  if (results.length === 0) {
-    resultsList.innerHTML = "<li>Aucun résultat trouvé</li>";
-    return;
+  /* Surligne le mot cherché, sans changer l'écriture du texte */
+  function surligner(texte) {
+    const mot = etat.mot.trim();
+    if (!mot) return proteger(texte);
+    let simple = "", places = [];
+    [...texte].forEach((c, i) => { for (const l of simplifier(c)) { simple += l; places.push(i); } });
+    const trouve = simple.match(new RegExp(motif(mot)));
+    if (!trouve) return proteger(texte);
+    const lettresTexte = [...texte], a = places[trouve.index], b = places[trouve.index + trouve[0].length - 1] + 1;
+    const morceau = (x, y) => proteger(lettresTexte.slice(x, y).join(""));
+    return morceau(0, a) + "<mark>" + morceau(a, b) + "</mark>" + morceau(b);
   }
 
-  results.forEach(result => {
-    const row = document.createElement("li");
-    const abbrCell = document.createElement("abbr");
-    abbrCell.textContent = result.abreviation;
-    row.appendChild(abbrCell);
-    const descriptionContainer = document.createElement("div");
-    descriptionContainer.classList.add("description-container");
-    if (result.significations) {
-      result.significations.forEach(signification => {
-        const significationContainer = document.createElement("div");
-        significationContainer.classList.add("signification-container");
-        const descriptionText = document.createElement("p");
-        // Check if the signification should be highlighted
-        if (signification.highlight) {
-          // Create a <span> element for the highlighted text
-          const highlightedSpan = document.createElement("span");
-          highlightedSpan.classList.add("highlighted");
-          highlightedSpan.textContent = `➤ ${signification.signification}`;
-          // Append the <span> to the <p> element
-          descriptionText.appendChild(highlightedSpan);
-        } else {
-          // If not highlighted, just set the text content directly
-          descriptionText.textContent = `➤ ${signification.signification}`;
-        }
-        significationContainer.appendChild(descriptionText);
-        if (signification.url) {
-          const icon = document.createElement("img");
-          icon.src = "monicone.svg";
-          icon.alt = "Lien externe";
-          icon.style.cursor = "pointer";
-          icon.classList.add("icon-class");
-          icon.addEventListener("click", () => {
-            window.open(signification.url, "_blank");
-          });
-          significationContainer.appendChild(icon);
-        }
-        descriptionContainer.appendChild(significationContainer);
-      });
-    } else {
-      // Handle the case where there's only one signification
-      const significationContainer = document.createElement("div");
-      significationContainer.classList.add("signification-container");
-      const descriptionText = document.createElement("p");
-      descriptionText.innerHTML = `➤ ${result.signification}`;
-      significationContainer.appendChild(descriptionText);
-      if (result.url) {
-        const icon = document.createElement("img");
-        icon.src = "monicone.svg";
-        icon.alt = "Lien externe";
-        icon.style.cursor = "pointer";
-        icon.classList.add("icon-class");
-        icon.addEventListener("click", () => {
-          window.open(result.url, "_blank");
-        });
-        significationContainer.appendChild(icon);
-      }
-      descriptionContainer.appendChild(significationContainer);
+
+  /* ===== 02 — RANGER LES FICHES ===== */
+
+  const groupeDe = f => f.symbole ? SYMBOLES : simplifier(f.abr)[0].toUpperCase();
+  const cle = f => sansPoints(f.abr).replace(/[^a-z0-9]/g, "");
+  /* Les lettres sont en ordre alphabétique ; les symboles gardent l'ordre de donnees.js */
+  const toutes = [
+    ...FICHES.filter(f => !f.symbole).sort((x, y) => cle(x).localeCompare(cle(y)) || x.abr.length - y.abr.length),
+    ...FICHES.filter(f => f.symbole)
+  ];
+
+  const sensFiltres = f => f.sens.filter(s => (!etat.specialite || s.specialite === etat.specialite) && (!etat.type || s.type === etat.type));
+
+  /* Donne les significations à montrer dans la liste, ou rien si la fiche ne correspond pas */
+  function correspond(fiche) {
+    const sens = sensFiltres(fiche);
+    if (!sens.length) return null;
+    const brut = etat.mot.trim();
+    if (!brut) return { fiche, sens, rang: 0 };
+    const mot = motif(brut), motAbr = sansPoints(brut);
+    const contient = (t, regle) => !!t && regle.test(simplifier(t));
+    const partout = new RegExp(mot), enDebutDeMot = new RegExp("(^|[^a-z0-9])" + mot);
+    const ecritures = [fiche.abr, ...(fiche.aussi || [])];
+    /* Symboles : on compare le signe tel quel */
+    if (ecritures.includes(brut)) return { fiche, sens, rang: 0 };
+    if (motAbr) {
+      const abreviations = ecritures.map(sansPoints);
+      if (abreviations.includes(motAbr)) return { fiche, sens, rang: 1 };
+      if (abreviations.some(a => a.startsWith(motAbr))) return { fiche, sens, rang: 2 };
     }
-    row.appendChild(descriptionContainer);
-    const languePopover = document.createElement("div");
-    languePopover.classList.add("langue-popover");
-    languePopover.textContent = result.langue;
-    row.appendChild(languePopover);
-    resultsList.appendChild(row);
-    row.addEventListener('mouseenter', handleMouseEnter);
-    row.addEventListener('mouseleave', handleMouseLeave);
-  });
-}
-
-
-function scrollToTop() {
-  window.scrollTo({
-    top: 0,
-    behavior: "smooth" // Cela permettra une animation de défilement en douceur
-  });
-}
-
-function handleSearch(event, data) {
-  const searchTerm = (event.target.value || '').toLowerCase();
-  const normalizedSearchTerm = normalizeString(searchTerm);
-  const filteredResults = data.filter(item => {
-    // Ensure "item" is defined and has the expected structure
-    if (!item || !item.abreviation) {
-      return false;
-    }
-
-    const matchesSearch = searchMatches(item, normalizedSearchTerm);
-
-    // Check if "item.categorie" is an array (if it's defined)
-    const categoryMatches = !activeCategoryFilter || (
-      Array.isArray(item.categorie) && item.categorie.includes(activeCategoryFilter)
-    );
-
-    // Check if "item.type" is an array (if it's defined)
-    const typeMatches = !activeTypeFilter || (
-      Array.isArray(item.type) && item.type.includes(activeTypeFilter)
-    );
-
-    // Check if "item.significations" is an array (if it's defined)
-    const significationMatches = !activeTypeFilter || (
-      Array.isArray(item.significations) &&
-      item.significations.some(signification => signification.type === activeTypeFilter)
-    );
-    // Exclude "symbole" from the search results only when there is a search term
-    const isSymbole = item.symbole === "SYMBOLE" && searchTerm.trim() !== "";
-    return matchesSearch && categoryMatches && typeMatches && !isSymbole;
-
-  });
-  applyActiveFilters(filteredResults);
-}
-
-
-function searchMatches(item, searchTerm) {
-  const abbreviationMatch = matchesString(item.abreviation, searchTerm);
-  const significationMatch = matchesString(item.signification, searchTerm);
-  const significationsMatch = matchesSignifications(item.significations, searchTerm);
-  return abbreviationMatch || significationMatch || significationsMatch;
-}
-
-function matchesString(text, searchTerm) {
-  if (!text) return false;
-  const normalizedText = normalizeString(text);
-  return normalizedText.includes(searchTerm);
-}
-
-function matchesSignifications(significations, searchTerm) {
-  if (!significations || !Array.isArray(significations)) return false;
-
-  // Check if "type" is directly present in the signification object
-  const typeMatches = significations.some(significationObj => normalizeString(significationObj.type).includes(searchTerm));
-
-  // Check if "type" is nested within "significations"
-  const nestedTypeMatches = significations.some(significationObj => normalizeString(significationObj.signification).includes(searchTerm));
-
-  return typeMatches || nestedTypeMatches;
-}
-
-function normalizeString(text) {
-  if (typeof text !== 'string') {
-    return '';
+    /* Dans la description, le mot doit commencer comme un mot : « ace » ne trouve pas « placé » */
+    const parTexte = s => [s.nom, s.anglais, s.appele, s.appelee].some(t => contient(t, partout)) || contient(s.texte, enDebutDeMot);
+    /* Le type se cherche aussi, à partir de 4 lettres : « labo » trouve tout ce qui est « Labos » */
+    const parType = s => simplifier(brut).length >= 4 && simplifier(s.type).startsWith(simplifier(brut));
+    const trouves = sens.filter(s => parTexte(s) || parType(s));
+    if (trouves.some(s => contient(s.nom, partout))) return { fiche, sens: trouves, rang: 3 };
+    if (contient(fiche.precision, partout)) return { fiche, sens, rang: 3 };
+    if (trouves.length) return { fiche, sens: trouves, rang: trouves.some(parTexte) ? 4 : 5 };
+    return null;
   }
 
-  return text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[.,/#!$%^&*;:{}=\-_`~()]/g, "") // Remove punctuation
-    .replace(/\s/g, ""); // Remove spaces
-}
 
-// Add an event listener for the keyup event on the search input
-searchInput.addEventListener("keyup", function () {
-  var search_term = searchInput.value.toLowerCase();
-  removeHighlight(); // Assuming you have a function to remove highlighting
-  highlight(search_term);
-});
+  /* ===== 03 — DESSINER LA COLONNE DE GAUCHE ===== */
 
-// Function to highlight matching results
-function highlight(searchTerm) {
-  // Define a character mapping for specific equivalences
-  const characterMapping = {
-    'e': '[eéè]',
-    'i': '[iï]',
-  };
-
-  // Get all elements containing descriptions, for example, elements with class "description-container"
-  const elementsToSearch = document.querySelectorAll('.description-container p');
-
-  elementsToSearch.forEach(element => {
-    // Get the text content of the element
-    const elementText = element.textContent;
-
-    // Check if the search term is not empty
-    if (searchTerm.trim() !== '') {
-      // Create a regular expression using the current search term (case-insensitive and accent-insensitive)
-      const escapedSearchTerm = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // Escape special characters
-      const regexPattern = escapedSearchTerm
-        .split('')
-        .map(char => characterMapping[char] || char) // Use mapping or original character
-        .join('');
-      const regex = new RegExp(`(${regexPattern.replace(/\s/g, '.*')})`, 'gi');
-
-      // Replace matching substrings with highlighted versions
-      const highlightedText = elementText.replace(regex, match => `<span class="highlighted">${match}</span>`);
-
-      // Set the modified HTML back into the element
-      element.innerHTML = highlightedText;
-    } else {
-      // If the search term is empty, remove any existing highlighting
-      element.innerHTML = elementText;
-    }
-  });
-}
-
-
-
-
-
-// Function to remove highlighting from all elements
-function removeHighlight() {
-  const highlightedElements = document.querySelectorAll('p, abbr');
-
-  highlightedElements.forEach(element => {
-    // Remove the class or styling applied for highlighting
-    element.innerHTML = element.textContent; // Reset to original content
-  });
-}
-
-
-function displayResults(results) {
-  resultsList.innerHTML = '';
-  if (results.length === 0) {
-    resultsList.innerHTML = "<li>Aucun résultat trouvé</li>";
-    return;
+  function dessinerLettres() {
+    const cherche = etat.mot.trim() !== "";
+    /* « Tout » a une lettre vide : il montre toutes les abréviations */
+    lettres.innerHTML = ["", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", SYMBOLES].map(l => {
+      const texte = l || "Tout";
+      const vide = l && !toutes.some(f => groupeDe(f) === l && sensFiltres(f).length);
+      const choisie = !cherche && l === etat.lettre;
+      return `<button type="button" data-lettre="${l}" data-texte="${texte}" class="${texte.length > 1 ? "mot " : ""}${choisie ? "choisie" : ""}" aria-pressed="${choisie}"${vide && !choisie ? " disabled" : ""}>${texte}</button>`;
+    }).join("");
   }
 
-  results.forEach(result => {
-    const row = document.createElement("li");
-    const abbrCell = document.createElement("abbr");
-    abbrCell.textContent = result.abreviation;
-    row.appendChild(abbrCell);
-    const descriptionContainer = document.createElement("div");
-    descriptionContainer.classList.add("description-container");
-    if (result.significations) {
-      result.significations.forEach(signification => {
-        const significationContainer = document.createElement("div");
-        significationContainer.classList.add("signification-container");
-        const descriptionText = document.createElement("p");
-        if (signification.highlight) {
-          // Create a <span> element for the highlighted text
-          const highlightedSpan = document.createElement("span");
-          highlightedSpan.classList.add("highlighted");
-          highlightedSpan.textContent = `➤ ${signification.signification}`;
-          // Append the <span> to the <p> element
-          descriptionText.appendChild(highlightedSpan);
-        } else {
-          // If not highlighted, just set the text content directly
-          descriptionText.textContent = `➤ ${signification.signification}`;
-        }
-        significationContainer.appendChild(descriptionText);
-        if (signification.url) {
-          const icon = document.createElement("img");
-          icon.src = "monicone.svg";
-          icon.alt = "Lien externe";
-          icon.style.cursor = "pointer";
-          icon.classList.add("icon-class");
-          icon.addEventListener("click", () => {
-            window.open(signification.url, "_blank");
-          });
-          significationContainer.appendChild(icon);
-        }
-        descriptionContainer.appendChild(significationContainer);
-      });
-    } else {
-      // Handle the case where there's only one signification
-      const significationContainer = document.createElement("div");
-      significationContainer.classList.add("signification-container");
-      const descriptionText = document.createElement("p");
-      descriptionText.innerHTML = `➤ ${result.signification}`;
-      significationContainer.appendChild(descriptionText);
-      if (result.url) {
-        const icon = document.createElement("img");
-        icon.src = "monicone.svg";
-        icon.alt = "Lien externe";
-        icon.style.cursor = "pointer";
-        icon.classList.add("icon-class");
-        icon.addEventListener("click", () => {
-          window.open(result.url, "_blank");
-        });
-        significationContainer.appendChild(icon);
-      }
-      descriptionContainer.appendChild(significationContainer);
-    }
-    row.appendChild(descriptionContainer);
-    const languePopover = document.createElement("div");
-    languePopover.classList.add("langue-popover");
-    languePopover.textContent = result.langue;
-    row.appendChild(languePopover);
-    resultsList.appendChild(row);
-    row.addEventListener('mouseenter', handleMouseEnter);
-    row.addEventListener('mouseleave', handleMouseLeave);
-  });
-}
-
-
-
-function handleMouseEnter(event) {
-  const row = event.currentTarget;
-  const popover = row.querySelector('.langue-popover');
-
-  if (popover) {
-    const langueContent = popover.textContent.trim();
-
-    if (langueContent) {
-      const rowRect = row.getBoundingClientRect();
-      const top = rowRect.bottom + window.scrollY - 12;
-      const left = rowRect.right + window.scrollX - 18;
-
-      popover.style.top = `${top}px`;
-      popover.style.left = `${left}px`;
-      popover.style.display = 'block';
-    }
+  function dessinerMenu(nom, titre, choix, premier) {
+    const bouton = $("bouton-" + nom), valeur = etat[nom];
+    bouton.innerHTML = `<span>${proteger(valeur || titre)}</span><i aria-hidden="true">▾</i>`;
+    bouton.classList.toggle("actif", !!valeur);
+    bouton.setAttribute("aria-label", valeur ? `${titre} : ${valeur}` : titre);
+    $("menu-" + nom).innerHTML = ["", ...choix].map(c => {
+      const vide = c && !toutes.some(f => f.sens.some(s => s[nom] === c));
+      return `<button type="button" data-choix="${proteger(c)}" class="${c === valeur ? "choisie" : ""}"${vide ? " disabled" : ""}>${proteger(c || premier)}</button>`;
+    }).join("");
   }
-}
 
-function handleMouseLeave(event) {
-  const popover = event.currentTarget.querySelector(".langue-popover");
-  if (popover) {
-    popover.style.display = "none";
+  function phraseNombre(n) {
+    const ou = [];
+    if (etat.specialite) ou.push("en " + etat.specialite);
+    if (etat.type) ou.push((ou.length ? "" : "dans ") + "«\u00a0" + etat.type + "\u00a0»");
+    if (!etat.mot.trim() && etat.lettre) ou.push(etat.lettre === SYMBOLES ? "parmi les symboles" : "à la lettre " + etat.lettre);
+    else if (!ou.length) ou.push("dans toutes les lettres");
+    return `${n} résultat${n > 1 ? "s" : ""} ${ou.join(", ")}`;
   }
-}
 
-document.addEventListener("DOMContentLoaded", () => {
-  fetch("data.json")
-    .then(response => response.json())
-    .then(data => {
-      const sortedData = sortDataAlphabeticallyWithFallback(data);
-      displaySearchResults(sortedData);
-      searchInput.addEventListener("input", event => handleSearch(event, sortedData));
-      const letterButtons = document.querySelectorAll(".letter-button");
-      const symbolFilterButton = document.getElementById("symbolFilterButton");
+  function dessinerTout() {
+    const cherche = etat.mot.trim() !== "";
+    resultats = toutes.filter(f => cherche || !etat.lettre || groupeDe(f) === etat.lettre).map(correspond).filter(Boolean);
+    if (cherche) resultats = resultats.map((r, i) => ({ r, i })).sort((x, y) => x.r.rang - y.r.rang || x.i - y.i).map(x => x.r);
 
-      // Fonction pour gérer le clic sur une lettre
-      function handleLetterButtonClick(button) {
-        const selectedLetter = button.getAttribute("data-letter");
-        const isFilterActive = button.classList.contains("active");
+    effacer.hidden = champ.value === "";
+    dessinerLettres();
+    dessinerMenu("specialite", "Spécialité", SPECIALITES, "Toutes");
+    dessinerMenu("type", "Type", TYPES, "Tous");
+    $("resume").hidden = !(cherche || etat.specialite || etat.type);
+    nombre.textContent = phraseNombre(resultats.length);
 
-        if (!isFilterActive) {
-          // Désactivez toutes les autres lettres sélectionnées
-          letterButtons.forEach(letterButton => {
-            letterButton.classList.remove("active");
-          });
-
-          // Filter out items with "symbole" set to "SYMBOLE"
-          const filteredData = sortedData.filter(item => item.symbole !== "SYMBOLE");
-
-          button.classList.add("active");
-          activeLetterButton = selectedLetter; // Mettez à jour la variable globale activeLetterButton
-
-          // Désactivez le bouton "Symbole" s'il est actif
-          if (activeSymbolButton) {
-            activeSymbolButton.classList.remove("active");
-            activeSymbolButton = null;
-            activeSymbolFilter = null;
-          }
-
-          applyActiveFilters(filteredData); // Apply filters to the filtered data
-        } else {
-          button.classList.remove("active");
-          activeLetterButton = null; // Réinitialisez le filtre de lettre actif
-          applyActiveFilters(sortedData); // Apply filters to the original data
-        }
-      }
+    if (!resultats.some(r => r.fiche === etat.fiche)) etat.fiche = resultats.length ? resultats[0].fiche : null;
+    etat.page = 0;
+    dessinerListe();
+    dessinerFiche();
+  }
 
 
-      // Associez la fonction handleLetterButtonClick au clic sur chaque bouton de lettre
-      letterButtons.forEach(button => {
-        button.addEventListener("click", () => {
-          handleLetterButtonClick(button);
-        });
-      });
+  /* Les numéros à montrer : tous jusqu'à 11 pages, sinon 1 … 12 13 14 15 16 17 18 … 40 */
+  function numerosDePage(total, ici) {
+    const suite = (debut, n) => Array.from({ length: n }, (_, i) => debut + i);
+    if (total <= 11) return suite(0, total);
+    if (ici < 6) return [...suite(0, 9), null, total - 1];
+    if (ici > total - 7) return [0, null, ...suite(total - 9, 9)];
+    return [0, null, ...suite(ici - 3, 7), null, total - 1];
+  }
 
-      function resetFilters() {
-        // Réinitialisez les filtres de lettre
-        letterButtons.forEach((letterButton) => {
-          letterButton.classList.remove("active");
-        });
-        activeLetterButton = null;
-
-        // Réinitialisez le filtre "Symbole"
-        if (activeSymbolButton) {
-          activeSymbolButton.classList.remove("active");
-          activeSymbolButton = null;
-          activeSymbolFilter = null;
-        }
-
-        // Réinitialisez les filtres de catégorie
-        categoryButtons.forEach((categoryButton) => {
-          categoryButton.classList.remove("active");
-        });
-        activeCategoryButton = null;
-        activeCategoryFilter = null;
-
-        // Réinitialisez les filtres de type
-        typeButtons.forEach((typeButton) => {
-          typeButton.classList.remove("active");
-        });
-        activeTypeButton = null;
-        activeTypeFilter = null;
-
-        // Reset the "highlight" property to false for each signification in your data if there are no active type filters
-        if (!activeTypeFilter) {
-          data.forEach(item => {
-            if (item.significations) {
-              item.significations.forEach(signification => {
-                signification.highlight = false;
-              });
-            }
-          });
-
-          // Remove the "highlighted" class from DOM elements
-          const highlightedSignifications = document.querySelectorAll(".signification-container .highlighted");
-          highlightedSignifications.forEach(significationElement => {
-            significationElement.classList.remove("highlighted");
-          });
-        }
-        const searchInput = document.getElementById("searchInput");
-        if (searchInput) {
-          searchInput.value = "";
-        }
-
-        // Remove highlighting from the elements
-        const highlightedElements = document.querySelectorAll(".highlighted");
-        highlightedElements.forEach((element) => {
-          element.classList.remove("highlighted");
-        });
-
-        // Appliquez les filtres réinitialisés aux données
-        applyActiveFilters(sortedData);
-        scrollToTop();
-      }
-
-      const resetFiltersButton = document.getElementById("resetFiltersButton");
-
-      resetFiltersButton.addEventListener("click", () => {
-        resetFilters();
-      });
+  function dessinerListe() {
+    const total = Math.ceil(resultats.length / PAR_PAGE);
+    etat.page = Math.max(0, Math.min(etat.page, total - 1));
+    const debut = etat.page * PAR_PAGE;
+    liste.innerHTML = resultats.slice(debut, debut + PAR_PAGE).map(r => {
+      const choisie = r.fiche === etat.fiche;
+      return `<button type="button" class="ligne${choisie ? " choisie" : ""}" data-numero="${toutes.indexOf(r.fiche)}"${choisie ? ' aria-current="true"' : ""}><b>${proteger(r.fiche.abr)}</b><span>${r.sens.map(s => surligner(s.nom)).join(", ")}</span></button>`;
+    }).join("");
+    liste.parentElement.scrollTop = 0;
+    pages.hidden = total < 2;
+    const fleche = (signe, page, nom) => `<button type="button" data-page="${page}" aria-label="${nom}"${page < 0 || page >= total ? " disabled" : ""}>${signe}</button>`;
+    pages.innerHTML = fleche("‹", etat.page - 1, "Page précédente")
+      + numerosDePage(total, etat.page).map(p => p === null ? "<span>…</span>" : `<button type="button" data-page="${p}" aria-label="Page ${p + 1}"${p === etat.page ? ' class="choisie" aria-current="page"' : ""}>${p + 1}</button>`).join("")
+      + fleche("›", etat.page + 1, "Page suivante");
+  }
 
 
+  /* ===== 04 — DESSINER LA FICHE ===== */
 
-      function handleSymbolFilterButtonClick() {
-        const isFilterActive = symbolFilterButton.classList.contains("active");
+  const LIEN = '<svg viewBox="0 0 18 18" width="14" height="14" stroke-width="1.8" aria-hidden="true"><path d="M10.5 2.5H15.5V7.5M15.5 2.5L8.5 9.5M7 3.5H4a1.5 1.5 0 0 0-1.5 1.5V14A1.5 1.5 0 0 0 4 15.5H13A1.5 1.5 0 0 0 14.5 14V11"/></svg>';
+  const LOUPE = '<svg viewBox="0 0 20 20" width="30" height="30" stroke-width="1.6" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="M13 13l5 5"/></svg>';
 
-        // Désactivez tous les autres filtres actifs
-        letterButtons.forEach(letterButton => {
-          letterButton.classList.remove("active");
-        });
-        activeLetterButton = null;
+  const groupe = (titre, valeur) => valeur ? `<div class="groupe"><dt>${titre}</dt><dd>${surligner(valeur)}</dd></div>` : "";
 
-        categoryButtons.forEach(categoryButton => {
-          categoryButton.classList.remove("active");
-        });
-        activeCategoryButton = null;
-        activeCategoryFilter = null;
+  function carte(s, i, visee) {
+    return `<article class="carte${visee ? " visee" : ""}">
+      <span class="numero">${i + 1}</span>
+      <div class="contenu${s.texte ? " decrit" : ""}">
+        <h3>${surligner(s.nom)}</h3>
+        ${s.texte ? `<div class="description"><p>${surligner(s.texte)}${s.verifie ? "" : " <small>(à vérifier)</small>"}</p></div>` : ""}
+        <dl class="etiquettes">${groupe("Type", s.type)}${groupe("Spécialité", s.specialite)}${groupe("Langue", s.langue)}${groupe("En anglais", s.anglais)}${groupe("Aussi appelé", s.appele)}${groupe("Aussi appelée", s.appelee)}</dl>
+      </div>
+      ${s.source ? `<a class="source" href="${proteger(s.source)}" target="_blank" rel="noopener" title="Ouvrir la source" aria-label="Ouvrir la source">${LIEN}</a>` : ""}
+    </article>`;
+  }
 
-        typeButtons.forEach(typeButton => {
-          typeButton.classList.remove("active");
-        });
-        activeTypeButton = null;
-        activeTypeFilter = null;
+  function dessinerFiche() {
+    cadre.scrollTop = 0;
+    const f = etat.fiche;
+    if (!f) return dessinerRien();
+    const aussi = f.aussi ? "crit aussi " + f.aussi.join(", ") : "";
+    const petit = f.precision ? f.precision + (aussi ? ", s'é" + aussi : "") : (aussi ? "S'é" + aussi : "");
+    /* Avec un filtre, les cartes qui y correspondent sont colorées, sauf si elles y correspondent toutes */
+    const visees = sensFiltres(f), distinguer = visees.length < f.sens.length;
+    cadre.innerHTML = `<div class="titre"><h2>${proteger(f.abr)}</h2>${petit ? `<span>${proteger(petit)}</span>` : ""}</div>` + f.sens.map((s, i) => carte(s, i, distinguer && visees.includes(s))).join("");
+    ajusterNoms();
+  }
 
-        // Si le filtre "Symbole" n'est pas actif, activez-le
-        if (!isFilterActive) {
-          symbolFilterButton.classList.add("active");
-          activeSymbolButton = symbolFilterButton;
-          activeSymbolFilter = "SYMBOLE";
+  function dessinerRien() {
+    const mot = etat.mot.trim(), filtres = [etat.specialite, etat.type].filter(Boolean);
+    const conseil = filtres.length ? (mot ? "Vérifie l'orthographe, ou cherche sans filtre." : "Essaie avec moins de filtres.") : "Vérifie l'orthographe, ou essaie avec un autre mot.";
+    cadre.innerHTML = `<div class="rien"><span class="rond">${LOUPE}</span>
+      <h2>${mot ? `Aucun résultat pour « ${proteger(mot)} »` : "Aucun résultat"}</h2><p>${conseil}</p>
+      ${filtres.length ? `<button type="button" id="enlever">${filtres.length > 1 ? "Enlever les filtres" : "Enlever le filtre " + proteger(filtres[0])}</button>` : ""}</div>`;
+  }
 
-          const filteredResults = sortedData.filter(item => {
-            return activeSymbolFilter === null || (item.symbole === "SYMBOLE");
-          });
-
-          displayResults(filteredResults);
-        } else {
-          // Si le filtre "Symbole" est désactivé, réinitialisez les filtres
-          symbolFilterButton.classList.remove("active");
-          activeSymbolButton = null;
-          activeSymbolFilter = null;
-          applyActiveFilters(sortedData);
-        }
-      }
-
-
-      // Associez la fonction handleSymbolFilterButtonClick au clic sur le bouton de filtre "Symbole"
-      symbolFilterButton.addEventListener("click", handleSymbolFilterButtonClick);
-
-      const allCategories = ["Anesthésie", "Cardiologie", "CEGDC", "CCVT", "Dermatologie", "Endocrinologie", "Gastrologie", "Génétique", "Gériatrie", "Gynécologie", "Hémato-Onco", "Immuno-Allergie", "Med Interne", "Infectio", "Néphrologie", "Neurochirurgie", "Neurologie", "Ophtalmologie", "ORL", "Orthopédie", "Pédiatrie", "Physiatrie", "Plastie", "Pneumologie", "Psychiatrie", "Rhumatologie", "Urologie"];
-      const allTypes = ["Anatomie", "Diagnostic", "Examen", "Médication", "Interventions", "Labos", "+ Général"];
-
-      const categoryFilter = document.querySelector(".category-filter");
-      categoryFilter.innerHTML = "<h2>Catégories</h2>";
-      allCategories.forEach(category => {
-        const categoryButton = createFilterButton(category, "data-category", sortedData, handleCategoryFilterButtonClick);
-        categoryFilter.appendChild(categoryButton);
-      });
-      const typeFilter = document.querySelector(".type-filter");
-      typeFilter.innerHTML = "<h2>Types</h2>";
-      allTypes.forEach(type => {
-        const typeButton = createFilterButton(type, "data-type", sortedData, handleTypeFilterButtonClick);
-        typeFilter.appendChild(typeButton);
-      });
-      const categoryButtons = document.querySelectorAll(".category-button");
-      const typeButtons = document.querySelectorAll(".type-button");
-      function createFilterButton(text, attribute, data, filterFunction) {
-        const button = document.createElement("button");
-        button.textContent = text;
-        button.setAttribute(attribute, text);
-        button.addEventListener("click", () => filterFunction(button, sortedData));
-        // Ajoutez une classe CSS pour distinguer les boutons de catégories des boutons de types
-        if (attribute === "data-category") {
-          button.classList.add("category-button");
-        } else if (attribute === "data-type") {
-          button.classList.add("type-button");
-        }
-        return button;
-      }
-      function handleCategoryFilterButtonClick(button) {
-        const selectedCategoryFilter = button.getAttribute("data-category");
-        const isCategoryFilterActive = button.classList.contains("active");
-
-        // Désactivez le filtre "Symbole" si actif
-        if (activeSymbolButton) {
-          activeSymbolButton.classList.remove("active");
-          activeSymbolButton = null;
-          activeSymbolFilter = null;
-        }
-
-        if (!isCategoryFilterActive) {
-          // Désactivez le bouton de catégorie actif s'il y en a un
-          if (activeCategoryButton) {
-            activeCategoryButton.classList.remove("active");
-          }
-          button.classList.add("active");
-          activeCategoryButton = button;
-          activeCategoryFilter = selectedCategoryFilter;
-        } else {
-          button.classList.remove("active");
-          activeCategoryButton = null;
-          activeCategoryFilter = null;
-        }
-
-        // Apply filters based on the updated category filter
-        const filteredResults = sortedData.filter(item => {
-          return (
-            activeCategoryFilter === null ||
-            (Array.isArray(item.categorie) && item.categorie.includes(activeCategoryFilter))
-          );
-        });
-
-        applyActiveFilters(sortedData);
-        scrollToTop();
-      }
-      function handleTypeFilterButtonClick(button) {
-        const selectedTypeFilter = button.getAttribute("data-type");
-        const isTypeFilterActive = button.classList.contains("active");
-
-        // Désactivez le bouton "Symbole" s'il est actif
-        if (activeSymbolButton) {
-          activeSymbolButton.classList.remove("active");
-          activeSymbolButton = null;
-          activeSymbolFilter = null;
-        }
-
-        if (!isTypeFilterActive) {
-          // Désactivez le bouton de type actif s'il y en a un
-          if (activeTypeButton) {
-            activeTypeButton.classList.remove("active");
-          }
-          button.classList.add("active");
-          activeTypeButton = button;
-          activeTypeFilter = selectedTypeFilter;
-        } else {
-          button.classList.remove("active");
-          activeTypeButton = null;
-          activeTypeFilter = null;
-
-          // Remove the "highlighted" class from matching elements
-          const highlightedElements = document.querySelectorAll(".signification-container .highlighted");
-          highlightedElements.forEach((element) => {
-            element.classList.remove("highlighted");
-          });
-        }
-
-        // Apply filters based on the updated type filter
-        const filteredResults = sortedData.filter(item => {
-          return (
-            activeTypeFilter === null ||
-            (Array.isArray(item.type) && item.type.includes(activeTypeFilter)) ||
-            (Array.isArray(item.significations) &&
-              item.significations.some(signification => signification.type === activeTypeFilter))
-          );
-        });
-
-        // Highlight the matching significations
-        filteredResults.forEach(item => {
-          if (item.significations) {
-            item.significations.forEach(signification => {
-              signification.highlight = signification.type === activeTypeFilter;
-            });
-          }
-        });
-
-        applyActiveFilters(sortedData);
-        scrollToTop();
-      }
-    })
-    .catch(error => {
-      console.error("Une erreur s'est produite lors du chargement des données.", error);
+  /* Un nom trop long est écrit un peu plus petit pour tenir sur une ligne.
+     Pour changer : 30 = grosseur normale, 24 = la plus petite permise. */
+  function ajusterNoms() {
+    if (window.innerWidth <= 1000) { cadre.querySelectorAll("h3").forEach(h => h.removeAttribute("style")); return; }
+    cadre.querySelectorAll("h3").forEach(h => {
+      let taille = 30;
+      h.style.fontSize = "";
+      h.style.whiteSpace = "nowrap";
+      while (h.scrollWidth > h.clientWidth && taille > 24) { taille -= 0.5; h.style.fontSize = taille + "px"; }
+      if (h.scrollWidth > h.clientWidth) h.style.whiteSpace = "";
     });
-});
+  }
+
+
+  /* ===== 05 — LES CLICS ET LE CLAVIER ===== */
+
+  function fermerMenus() {
+    for (const nom of ["specialite", "type"]) { $("menu-" + nom).hidden = true; $("bouton-" + nom).setAttribute("aria-expanded", "false"); }
+  }
+
+  /* Après un choix de filtre, saute à une lettre qui contient quelque chose */
+  function choisirFiltre(nom, valeur) {
+    etat[nom] = valeur;
+    if (etat.lettre && !etat.mot.trim() && !toutes.some(f => groupeDe(f) === etat.lettre && sensFiltres(f).length)) {
+      const autre = toutes.find(f => sensFiltres(f).length);
+      if (autre) etat.lettre = groupeDe(autre);
+    }
+    dessinerTout();
+  }
+
+  function viderRecherche() { champ.value = ""; etat.mot = ""; }
+
+  champ.addEventListener("input", () => { etat.mot = champ.value; etat.fiche = null; dessinerTout(); });
+  effacer.addEventListener("click", () => { viderRecherche(); etat.fiche = null; dessinerTout(); champ.focus(); });
+
+  lettres.addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    /* Cliquer sur la lettre déjà choisie l'enlève, et tout réapparaît */
+    etat.lettre = !etat.mot.trim() && etat.lettre === b.dataset.lettre ? "" : b.dataset.lettre;
+    viderRecherche();
+    etat.fiche = null;
+    dessinerTout();
+  });
+
+  /* « Réinitialiser » remet la page comme à l'ouverture */
+  $("reinitialiser").addEventListener("click", () => {
+    viderRecherche();
+    Object.assign(etat, { lettre: "", specialite: "", type: "", fiche: null });
+    dessinerTout();
+  });
+
+  for (const nom of ["specialite", "type"]) {
+    $("bouton-" + nom).addEventListener("click", () => {
+      const ouvrir = $("menu-" + nom).hidden;
+      fermerMenus();
+      $("menu-" + nom).hidden = !ouvrir;
+      $("bouton-" + nom).setAttribute("aria-expanded", String(ouvrir));
+    });
+    $("menu-" + nom).addEventListener("click", e => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      fermerMenus();
+      choisirFiltre(nom, b.dataset.choix);
+      $("bouton-" + nom).focus();
+    });
+  }
+
+  liste.addEventListener("click", e => {
+    const b = e.target.closest(".ligne");
+    if (!b) return;
+    etat.fiche = toutes[Number(b.dataset.numero)];
+    liste.querySelectorAll(".ligne").forEach(l => {
+      l.classList.toggle("choisie", l === b);
+      if (l === b) l.setAttribute("aria-current", "true"); else l.removeAttribute("aria-current");
+    });
+    dessinerFiche();
+    if (window.innerWidth <= 1000) cadre.scrollIntoView({ behavior: "smooth" });
+  });
+
+  pages.addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    etat.page = Number(b.dataset.page);
+    dessinerListe();
+    liste.firstElementChild.focus({ preventScroll: true });
+  });
+
+  cadre.addEventListener("click", e => {
+    if (e.target.id === "enlever") { etat.specialite = ""; etat.type = ""; dessinerTout(); }
+  });
+
+  document.addEventListener("click", e => { if (!e.target.closest(".filtres")) fermerMenus(); });
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    if (!$("menu-specialite").hidden || !$("menu-type").hidden) fermerMenus();
+    else if (champ.value) { viderRecherche(); etat.fiche = null; dessinerTout(); champ.focus(); }
+  });
+  window.addEventListener("resize", ajusterNoms);
+
+  dessinerTout();
+})();

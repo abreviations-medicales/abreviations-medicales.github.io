@@ -1,384 +1,336 @@
-/* Reset default browser styles */
-body, h1, ul, li {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box; 
-  white-space: collapse;
+/* ==========================================================================
+   APPARENCE DU RÉPERTOIRE
+   ==========================================================================
+
+   Pour changer :
+     la couleur du bandeau et des abréviations .... --fonce
+     la couleur du fond de la page ................ --fond
+     la couleur des cartes ........................ --carte
+     la couleur des petites étiquettes ............ --etiquette et --etiquette-mot
+     la ligne choisie à gauche, et la carte qui
+     correspond au filtre ......................... --choisi
+     le surlignage du mot cherché ................. --surligne
+     la grosseur des descriptions ................. font-size de .description
+     la grosseur des étiquettes ................... font-size de .groupe dt et .groupe dd
+   ========================================================================== */
+
+:root {
+  --fonce: #00444a;
+  --noir: #002e33;
+  --texte: #1a2b2d;
+  --texte-doux: #274e53;
+  --gris: #566a6c;
+  --fond: #eff2f2;
+  --carte: #eff5f5;
+  --carte-bord: #d0dedf;
+  --cadre-bord: #d5dbdc;
+  --etiquette: #d6e4e6;
+  --etiquette-mot: #1e6870;
+  --choisi: #d4e6e8;
+  --choisi-bord: #92babe;
+  --surligne: #b3d7db;
+  --trait: #a8c2c5;
+  --cote: max(48px, calc((100vw - 1700px) / 2)); /* marge à gauche et à droite de la page */
 }
 
-/* Page background style */
+
+/* ===== 01 — PAGE ENTIÈRE ===== */
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
 body {
-  background-color: #f5f5f5;
-  font-family: 'Asap', sans-serif;
-  text-align: center
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--fond);
+  color: var(--texte);
+  font: 16px/1.4 "Segoe UI", system-ui, sans-serif;
 }
 
-/* Header style */
+button { font: inherit; color: inherit; background: none; border: 0; text-align: left; cursor: pointer; }
+button:disabled { cursor: default; }
+svg { display: block; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Contour visible quand on se déplace avec la touche Tab */
+:focus-visible { outline: 2px solid var(--etiquette-mot); outline-offset: 2px; }
+header :focus-visible { outline-color: #fff; }
+
+
+/* ===== 02 — BANDEAU DU HAUT ===== */
+
+/* Pour changer la hauteur du bandeau :
+     l'espace en haut et en bas .................. padding de header (22px et 14px)
+     la rangée du titre .......................... min-height de .haut
+     la hauteur du champ de recherche ............ height de .recherche
+     l'espace entre le titre et les lettres ...... margin-top de .lettres */
 header {
-  background-color: #4e42d4;
-  color: white;
-  text-align: center;
-  padding: 20px;
+  flex: none;
+  background: var(--fonce);
+  border-bottom: 4px solid var(--choisi-bord);
+  padding: 22px var(--cote) 14px;
 }
 
-/* Search input style */
-#searchInput {
-  display: block;
-  margin: 0 auto;
-  width: 80%; /* Make the input width 100% for responsiveness */
-  margin-top: 10px;
-  padding: 10px;
-  font-size: 16px;
-  border: 1px solid #ccc;
-  border-radius: 5px;
-  margin-bottom: 10px;
-}
+/* Pour changer la grosseur du titre : font-size de h1. Le champ de recherche prend la place qui reste. */
+.haut { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 36px; align-items: center; min-height: 48px; }
+/* top : remonte un peu le titre, pour que ses lettres soient au milieu du champ de recherche */
+h1 { position: relative; top: -3px; font-size: 32px; line-height: 1.25; font-weight: 700; color: #fff; white-space: nowrap; }
 
-/* Alphabet section style */
-.alphabet {
-  display: inline-block;
-  justify-content: center;
-  width: 80%;
-  margin: auto;
-}
+/* ----- Champ de recherche ----- */
 
-#filterControls {
-  display: inline-block;
-  justify-content: center;
-}
-
-/* Common style for buttons */
-.letter-button,
-.letter-button-symbol,
-.category-button,
-.type-button {
-  padding: 4px 7px;
-  font-size: 13px;
-  background-color: white;
-  border: 1px solid #ccc;
-  border-radius: 5px;
-  cursor: pointer;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  margin: 3px;
-}
-
-/* Hover and active styles for buttons */
-.letter-button-symbol:hover,
-.letter-button.active,
-.letter-button-symbol.active,
-.category-button.active,
-.letter-button.active,
-.type-button.active {
-  background-color: #4e42d4;
-  color: white;
-  border-color: #4e42d4;
-}
-
-.letter-button:hover,
-.letter-button-symbol:hover,
-.category-button:hover,
-.letter-button:hover,
-.type-button:hover {
-  background-color: #ddd;
-}
-
-.letter-button.active:hover,
-.letter-button-symbol.active:hover,
-.category-button.active:hover,
-.letter-button.active:hover,
-.type-button.active:hover {
-  background-color: #ddd;
-  color: black;
-}
-
-/* Results container style */
-.results-container {
-  background-color: white;
-  padding: 10px;
-  border-radius: 10px;
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.12);
-  width: 100%; /* Make the width 100% for responsiveness */
-  margin: 0 auto;
-  margin-top: 20px;
-  margin-bottom: 20px;
-  text-align: center;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Results list style */
-#resultsList {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-/* Style for list items */
-#resultsList li {
+.recherche {
+  height: 38px;
   display: flex;
   align-items: center;
-  padding: 10px;
-  margin: 10px 0; /* Adjust margin for spacing between items */
-  border: 1px solid #ccc;
-  border-radius: 5px;
-  font-family: Arial, sans-serif;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  gap: 11px;
+  padding: 0 19px;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--fonce);
+  cursor: text;
 }
+.recherche:focus-within { box-shadow: 0 0 0 3px var(--choisi-bord); }
+.recherche svg { flex: none; stroke-width: 2; }
+.recherche input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; font: inherit; font-size: 17px; color: var(--noir); }
+.recherche input::placeholder { font-size: 16px; color: var(--gris); opacity: 1; }
+#effacer { flex: none; padding: 6px; margin-right: -6px; border-radius: 6px; }
+#effacer:hover { background: var(--choisi); }
 
-#resultsList li:last-child {
-  border-bottom: 1px solid #ccc;
-}
+/* ----- Rangée des lettres ----- */
 
-/* Style for abbreviation (left side) */
-#resultsList abbr {
+.lettres { display: flex; justify-content: space-between; margin-top: 16px; }
+.lettres button { min-width: 34px; height: 34px; border-radius: 7px; text-align: center; color: #d6e7e9; }
+.lettres button:hover { background: #ffffff1f; }
+.lettres .choisie, .lettres .choisie:hover { background: #fff; color: var(--fonce); font-weight: 700; }
+.lettres .mot { padding: 0 12px; } /* espace autour de « Tout » et « Symboles » */
+/* Garde d'avance la place du mot en gras : choisir une lettre, « Tout » ou « Symboles » ne déplace rien */
+.lettres button::after { content: attr(data-texte); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: 700; }
+/* Lettre sans aucune fiche : pâle et impossible à cliquer */
+.lettres button:disabled { color: #d6e7e966; background: none; }
+
+
+/* ===== 03 — DISPOSITION SOUS LE BANDEAU ===== */
+
+main {
   flex: 1;
-  text-align: left;
-  margin-right: 10px;
-  font-size: 28px;
-  font-weight: bolder;
-  padding: 10px;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 350px minmax(0, 1fr);
+  gap: 24px;
+  padding: 24px var(--cote) 32px;
 }
 
-/* Style for description (right side) */
-#resultsList p {
-  flex: 2;
-  margin: 5px;
-  color: black;
-  text-align: right;
-  font-size: medium;
-  font-variant: small-caps;
-  font-family: Arial, sans-serif;
-  overflow: auto;
-  text-overflow: ellipsis;
-}
 
-/* Type section heading style */
-.type-section h2 {
-  font-size: 20px;
-  margin-bottom: 30px;
-  margin-top: 30px;
-  font-family: Arial, sans-serif;
-}
+/* ===== 04 — COLONNE DE GAUCHE ===== */
 
-/* Language popover style */
-.langue-popover {
-  display: none;
-  max-width: 50px;
-  position: absolute;
-  left: 70%;
-  top: 100%;
-  color: #ccc;
-  font-size: 8px;
-  background-color: #fff;
-  border: 1px solid #ccc;
-  padding: 3px;
-  z-index: 1;
-  box-shadow: 0px 2px 4px rgba(0, 0, 0, 0.2);
-  font-family: Arial, sans-serif;
-}
+.gauche { min-height: 0; display: flex; flex-direction: column; }
 
-/* Description container style */
-.description-container {
+/* ----- Les deux menus ----- */
+
+.filtres { position: relative; flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-bottom: 12px; }
+.filtre {
   display: flex;
-  flex-direction: column;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-/* Table style */
-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-table td {
-  padding: 5px;
-}
-
-/* Signification container style */
-.signification-container {
-  display: flex;
-  margin-right: 5px; 
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.signification-container p {
-  margin: 0;
-  color: black;
-  text-align: right;
-  font-size: 15px;
-  font-variant: small-caps;
-  font-family: Arial, sans-serif;
-}
-
-/* Icon link container style */
-.icon-link-container {
-  text-align: right;
-  margin: auto;
-}
-
-.icon-class {
-  width: 24px;
-  height: 24px;
-}
-
-/* Style for item boxes */
-.type-section li {
-  background-color: #fff;
-  border: 1px solid #ccc;
-  padding: 10px;
-  margin: 10px 0;
-}
-
-.type-section li abbr {
-  font-weight: bolder;
-}
-
-.type-section li .description-container p {
-  font-size: 14px;
-  color: #666;
-}
-
-/* Style for filter and results columns */
-.filters-and-list {
-  display: flex;
-  align-items: flex-start;
   justify-content: space-between;
-  margin-top: 20px;
+  gap: 8px;
+  padding: 6px 11px;
+  border: 1px solid var(--cadre-bord);
+  border-radius: 7px;
+  background: #fff;
+  font-size: 15px;
+  white-space: nowrap;
 }
+.filtre:hover { border-color: var(--choisi-bord); }
+.filtre[aria-expanded="true"] { border-color: var(--fonce); box-shadow: 0 0 0 1px var(--fonce); }
+/* Filtre en cours : le menu se colore et porte le nom choisi */
+.filtre.actif { border-color: var(--fonce); background: var(--choisi); color: var(--fonce); font-weight: 600; }
+.filtre i { font-weight: 400; }
 
-/* Style of the filter columns */
-.filter-column {
+.menu {
+  position: absolute;
+  z-index: 5;
+  top: 41px;
+  padding: 8px;
+  border: 1px solid var(--choisi-bord);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 10px 26px #0b2a2d33;
+}
+/* 180px : place réservée à droite pour « Microbio-Infectiologie », le nom le plus long */
+.menu-large { left: 0; right: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 1fr); grid-template-rows: repeat(15, auto); grid-auto-flow: column; column-gap: 6px; }
+.menu-etroit { right: 0; width: 169px; }
+.menu button { display: block; width: 100%; height: 34px; padding: 0 11px; border-radius: 6px; font-size: 15px; white-space: nowrap; }
+.menu button:hover { background: var(--carte); }
+.menu .choisie { background: var(--choisi); color: var(--fonce); font-weight: 600; }
+/* Choix qui ne contient encore aucune fiche */
+.menu button:disabled { color: #9aa8aa; background: none; }
+
+/* ----- Nombre de résultats, et bouton « Réinitialiser » à droite ----- */
+
+.resume { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 2px 2px 12px; font-size: 15px; color: var(--noir); }
+#reinitialiser { flex: none; border-radius: 4px; font-size: 14px; font-weight: 600; color: var(--etiquette-mot); text-decoration: underline; text-underline-offset: 3px; }
+#reinitialiser:hover { color: var(--fonce); text-decoration-thickness: 2px; }
+
+/* ----- La liste des abréviations ----- */
+
+/* Le nombre d'abréviations par page se change dans script.js : PAR_PAGE */
+.liste { flex: 0 1 auto; min-height: 0; overflow: hidden scroll; margin-right: -14px; padding-right: 6px; }
+.ligne {
   display: flex;
   flex-direction: column;
-  align-items: center; 
-  width: 30%; 
-  margin: 0 auto; 
+  justify-content: center;
+  width: 350px;
+  height: 53.5px;
+  margin-bottom: 7px;
+  padding: 0 16px;
+  border: 1px solid var(--cadre-bord);
+  border-radius: 8px;
+  background: #fff;
+}
+.ligne:last-child { margin-bottom: 0; }
+.ligne:hover { border-color: var(--choisi-bord); }
+.ligne b { display: block; width: 100%; line-height: 20px; color: var(--fonce); }
+.ligne span { display: block; width: 100%; font-size: 14px; color: var(--gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ligne.choisie { background: var(--choisi); border-color: var(--choisi-bord); }
+.ligne.choisie span { color: var(--texte-doux); }
+.ligne:focus-visible { outline-offset: -2px; }
+
+/* ----- Les numéros de page, au bout du défilement de la liste -----
+   Pour changer leur grosseur : width, height et line-height ensemble, puis font-size */
+
+.pages { display: flex; justify-content: center; gap: 2px; margin-top: 10px; }
+.pages button, .pages span { width: 24px; height: 24px; line-height: 24px; border-radius: 5px; text-align: center; font-size: 13px; color: var(--fonce); }
+.pages button:hover { background: var(--choisi); }
+.pages .choisie, .pages .choisie:hover { background: var(--fonce); color: #fff; font-weight: 600; }
+.pages button:disabled { color: #9aa8aa; background: none; }
+
+/* Le mot cherché, surligné */
+mark { padding: 0 3px; border-radius: 4px; background: var(--surligne); color: inherit; }
+.ligne mark { margin-right: -1px; }
+
+
+/* ===== 05 — GRAND CADRE BLANC ===== */
+
+/* Barres de défilement minces, pour la liste et pour les fiches qui ont beaucoup de cartes */
+.liste::-webkit-scrollbar, .fiche::-webkit-scrollbar { width: 8px; }
+.liste::-webkit-scrollbar-thumb, .fiche::-webkit-scrollbar-thumb { border-radius: 4px; background: #bccccd; }
+
+.fiche {
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 36px 40px 22px;
+  border: 1px solid var(--cadre-bord);
+  border-radius: 10px;
+  background: #fff;
 }
 
-/* Style for center column */
-.center-column {
-  width: 40%; 
-  margin: 0 auto;
-}
+/* ----- Titre de la fiche ----- */
 
-/* Style for category and type filter headings */
-.category-filter h2,
-.type-filter h2 {
-  margin: 0 auto;
-  margin-top: 40px;
-  margin-bottom: 10px;
-}
+.titre { display: flex; align-items: baseline; gap: 20px; padding-bottom: 28px; }
+.titre h2 { margin-left: 12px; font-size: 50px; line-height: 1; font-weight: 700; color: var(--fonce); }
+.titre span { color: #445e61; } /* petit texte juste après l'abréviation ; pour changer la distance : gap de .titre */
 
-.category-filter {
-  margin-bottom: 40px;
+/* ----- Une carte par signification ----- */
+
+.carte {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 36px;
+  margin-bottom: 14px;
+  padding: 18px 14px 12px 24px;
+  border: 1px solid var(--carte-bord);
+  border-radius: 8px;
+  background: var(--carte);
+}
+.numero {
+  width: 28px;
+  height: 28px;
+  margin-top: 5px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--etiquette);
+  color: var(--etiquette-mot);
+  font-size: 14px;
+  font-weight: 600;
+}
+.contenu { display: flex; flex-direction: column; }
+.contenu.decrit { min-height: 136px; } /* cartes de même hauteur quand il y a une description */
+.carte h3 { margin-right: 14px; font-size: 30px; line-height: 1.2; font-weight: 600; color: var(--noir); }
+.carte h3 mark { margin: 0 -3px; }
+
+.description {
+  min-height: 41px;
+  margin: 10px 0 0 3px;
+  padding-left: 15px;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  width: 40%;
-  margin-left: 120px;
+  align-items: center;
+  border-left: 2px solid #adc5c8;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--texte-doux);
+}
+.description small { font-size: 14px; font-style: italic; color: var(--gris); white-space: nowrap; } /* « (à vérifier) » */
+
+/* ----- Étiquettes du bas de la carte -----
+   Pour changer l'espace entre les groupes : les deux « 24px » de .groupe + .groupe */
+
+.etiquettes { display: flex; flex-wrap: wrap; row-gap: 8px; margin-top: auto; padding-top: 22px; overflow: hidden; }
+.contenu:not(.decrit) .etiquettes { padding-top: 14px; }
+.groupe { display: flex; align-items: center; gap: 6px; }
+.groupe + .groupe { margin-left: 24px; padding-left: 24px; border-left: 1px solid var(--trait); }
+.groupe dt { padding: 1px 7px; border-radius: 5px; background: var(--etiquette); color: var(--etiquette-mot); font-size: 14px; line-height: 1.45; font-weight: 600; white-space: nowrap; }
+.groupe dd { font-size: 15px; line-height: 1.45; font-weight: 600; color: var(--noir); }
+
+/* ----- Carte qui correspond au filtre choisi -----
+   Fond plus soutenu, numéro foncé et étiquettes pâles */
+
+.carte.visee { background: var(--choisi); border-color: var(--choisi-bord); }
+.carte.visee .numero { background: var(--fonce); color: #fff; }
+.carte.visee .groupe dt { background: var(--carte); }
+
+/* ----- Bouton qui ouvre la source ----- */
+
+.source { width: 26px; height: 26px; margin-top: 6px; justify-self: end; display: grid; place-items: center; border: 1px solid #c1d3d5; border-radius: 6px; background: #fff; color: var(--fonce); }
+.source:hover { border-color: var(--fonce); }
+
+
+/* ===== 06 — AUCUN RÉSULTAT ===== */
+
+.rien { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 46px; text-align: center; }
+.rien .rond { width: 72px; height: 72px; display: grid; place-items: center; border-radius: 50%; background: var(--carte); color: var(--fonce); }
+.rien h2 { margin-top: 22px; font-size: 28px; font-weight: 600; color: var(--noir); overflow-wrap: anywhere; }
+.rien p { margin-top: 8px; color: #47595b; }
+.rien button { margin-top: 24px; padding: 9px 18px; border: 1px solid var(--choisi-bord); border-radius: 7px; background: #fff; color: var(--fonce); font-size: 15px; font-weight: 600; }
+.rien button:hover { border-color: var(--fonce); }
+
+
+/* ===== 07 — PETITS ÉCRANS ET TÉLÉPHONES =====
+   Tout s'empile : les lettres sur plusieurs rangées, la liste, puis la fiche. */
+
+/* Fenêtre moyenne : lettres un peu plus serrées, pour que « Symboles » ne dépasse pas */
+@media (max-width: 1180px) {
+  .lettres button { min-width: 28px; }
 }
 
-.type-filter {
-  margin-bottom: 40px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  width: 40%;
-  margin-right: 110px;
+@media (max-width: 1000px) {
+  :root { --cote: 16px; }
+  body { height: auto; min-height: 100vh; }
+  .haut { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .lettres button { min-width: 34px; }
+  .lettres { flex-wrap: wrap; justify-content: flex-start; gap: 2px; }
+  main { grid-template-columns: minmax(0, 1fr); gap: 16px; padding-top: 16px; }
+  .liste { max-height: 296px; margin-right: 0; }
+  .ligne { width: 100%; }
+  .fiche { padding: 24px 16px 8px; }
+  .titre { flex-wrap: wrap; gap: 8px 20px; padding-bottom: 20px; }
+  .titre h2 { margin-left: 4px; font-size: 40px; }
+  .carte { grid-template-columns: 40px minmax(0, 1fr) 32px; padding-left: 14px; }
+  .carte h3 { font-size: 24px; overflow-wrap: anywhere; }
 }
 
-.highlighted {
-  background: linear-gradient(90deg, #CAC6F1, pink) !important;
-  background-color: #F5FF80 !important;
-  padding-left: 5px !important;
-  padding-right: 5px !important;
-  font-weight: bold !important;
-}
-
-.highlight {
-  background-color: yellow;
-  font-weight: bold;
-}
-
-/* Style for filter buttons in columns */
-.filter-column .category-button,
-.filter-column .type-button {
-  margin: 5px;
-  width: 100%; /* Make the buttons width 100% for responsiveness */
-  padding: 10px;
-  text-transform: uppercase;
-}
-
-/* Style for the reset filters button */
-#resetFiltersButton {
-  margin-right: 10px;
-  border: 3px solid #ccc;
-  color: white;
-  background-color: #4e42d4;
-}
-
-/* Media Query for screens smaller than 600px */
-@media screen and (max-width: 600px) {
-  /* Make search input full width */
-  #searchInput {
-    width: 100%;
-  }
-
-  /* Center-align alphabet buttons */
-  .alphabet {
-    justify-content: center;
-  }
-
-  /* Reduce font size for buttons */
-  .letter-button,
-  .letter-button-symbol,
-  .category-button,
-  .type-button {
-    font-size: 12px;
-  }
-
-  /* Adjust padding for buttons */
-  .letter-button,
-  .letter-button-symbol,
-  .category-button,
-  .type-button {
-    padding: 3px 6px;
-  }
-
-  /* Adjust margin for buttons */
-  .letter-button,
-  .letter-button-symbol,
-  .category-button,
-  .type-button {
-    margin: 3px;
-  }
-
-  /* Make filter columns full width */
-  .filter-column {
-    width: 100%;
-    margin: 0;
-  }
-
-  /* Remove margin for category filter */
-  .category-filter {
-    margin-left: 0;
-  }
-
-  /* Remove margin for type filter */
-  .type-filter {
-    margin-right: 0;
-  }
-
-  /* Reduce margin for results container */
-  .results-container {
-    margin-top: 10px;
-    margin-bottom: 10px;
-  }
+/* Téléphone : titre plus petit ; chaque étiquette sur sa propre rangée, sans trait entre elles */
+@media (max-width: 640px) {
+  h1 { font-size: min(32px, calc((100vw - 32px) / 15.2)); } /* le titre rapetisse pour tenir sur une ligne */
+  .etiquettes { flex-direction: column; }
+  .groupe + .groupe { margin-left: 0; padding-left: 0; border-left: 0; }
 }
