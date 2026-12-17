@@ -272,12 +272,13 @@ mark { padding: 0 3px; border-radius: 4px; background: var(--surligne); color: i
 .description small { font-size: 14px; font-style: italic; color: var(--gris); white-space: nowrap; } /* « (à vérifier) » */
 
 /* ----- Étiquettes du bas de la carte -----
-   Pour changer l'espace entre les groupes : les deux « 24px » de .groupe + .groupe */
+   Pour changer l'espace entre les groupes :
+     à gauche du trait ... le « 25px » de .groupe, et le « -25px » de .etiquettes (même chiffre)
+     à droite du trait ... le « 24px » de .groupe, et le « -24px » de .etiquettes (même chiffre)
+   Le trait du premier groupe de chaque ligne est caché, pour que les lignes commencent au même endroit. */
 
-.etiquettes { display: flex; flex-wrap: wrap; row-gap: 8px; margin-top: auto; padding-top: 22px; overflow: hidden; }
-.contenu:not(.decrit) .etiquettes { padding-top: 14px; }
-.groupe { display: flex; align-items: center; gap: 6px; }
-.groupe + .groupe { margin-left: 24px; padding-left: 24px; border-left: 1px solid var(--trait); }
+.etiquettes { display: flex; flex-wrap: wrap; row-gap: 8px; margin: auto -25px 0 -24px; padding-top: 22px; overflow: hidden; }
+.groupe { display: flex; align-items: center; gap: 6px; margin: 0 25px 0 -1px; padding-left: 24px; border-left: 1px solid var(--trait); }
 .groupe dt { padding: 1px 7px; border-radius: 5px; background: var(--etiquette); color: var(--etiquette-mot); font-size: 14px; line-height: 1.45; font-weight: 600; white-space: nowrap; }
 .groupe dd { font-size: 15px; line-height: 1.45; font-weight: 600; color: var(--noir); }
 
@@ -331,6 +332,6 @@ mark { padding: 0 3px; border-radius: 4px; background: var(--surligne); color: i
 /* Téléphone : titre plus petit ; chaque étiquette sur sa propre rangée, sans trait entre elles */
 @media (max-width: 640px) {
   h1 { font-size: min(32px, calc((100vw - 32px) / 15.2)); } /* le titre rapetisse pour tenir sur une ligne */
-  .etiquettes { flex-direction: column; }
-  .groupe + .groupe { margin-left: 0; padding-left: 0; border-left: 0; }
+  .etiquettes { flex-direction: column; margin-left: 0; margin-right: 0; }
+  .groupe { margin: 0; padding-left: 0; border-left: 0; }
 }

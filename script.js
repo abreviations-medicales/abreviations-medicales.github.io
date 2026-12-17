@@ -27,6 +27,13 @@
   const simplifier = t => t.toLowerCase().replace(/œ/g, "oe").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[’‘]/g, "'");
   const sansPoints = t => simplifier(t).replace(/[.\s-]/g, ""); /* enlève aussi les espaces et les traits d'union */
 
+  /* Retient chaque texte déjà comparé : avec des milliers de fiches, la page reste rapide quand on écrit */
+  const memoire = new Map();
+  function simplifierUneFois(t) {
+    if (!memoire.has(t)) memoire.set(t, simplifier(t));
+    return memoire.get(t);
+  }
+
   /* Le mot cherché, en acceptant qu'un espace ou un trait d'union soit oublié ou remplacé */
   function motif(mot) {
     const exact = t => t.replace(/[.*+?^${}()|[\]\\\/-]/g, "\\$&");
@@ -53,37 +60,50 @@
 
   /* ===== 02 — RANGER LES FICHES ===== */
 
-  const groupeDe = f => f.symbole ? SYMBOLES : simplifier(f.abr)[0].toUpperCase();
-  const cle = f => sansPoints(f.abr).replace(/[^a-z0-9]/g, "");
-  /* Les lettres sont en ordre alphabétique ; les symboles gardent l'ordre de donnees.js */
+  /* Le bouton sous lequel chaque fiche se range. Ce qui ne commence pas par une lettre de A à Z
+     (« 5-FU », « 3T », « /PP ») va sous « Symboles », même sans « symbole: true » dans donnees.js.
+     Les fins de mots (« -algie », « -tomie ») vont sous la lettre qui suit le trait d'union : -algie sous A. */
+  const premiereLettre = f => simplifier(f.abr).replace(/^-(?=[a-z])/, "").replace(/^æ/, "a")[0].toUpperCase();
+  const groupes = new Map(FICHES.map(f => [f, f.symbole || !/[A-Z]/.test(premiereLettre(f)) ? SYMBOLES : premiereLettre(f)]));
+  const groupeDe = f => groupes.get(f);
+
+  /* Les lettres sont en ordre alphabétique. Sous « Symboles » : d'abord les symboles,
+     dans l'ordre de donnees.js, puis les abréviations qui commencent par un chiffre ou un signe. */
+  const cles = new Map(FICHES.map(f => [f, sansPoints(f.abr).replace(/æ/g, "ae").replace(/[^a-z0-9]/g, "")]));
+  const ordre = new Intl.Collator();
+  const enOrdre = fiches => fiches.sort((x, y) => ordre.compare(cles.get(x), cles.get(y)) || x.abr.length - y.abr.length);
   const toutes = [
-    ...FICHES.filter(f => !f.symbole).sort((x, y) => cle(x).localeCompare(cle(y)) || x.abr.length - y.abr.length),
-    ...FICHES.filter(f => f.symbole)
+    ...enOrdre(FICHES.filter(f => groupeDe(f) !== SYMBOLES)),
+    ...FICHES.filter(f => f.symbole),
+    ...enOrdre(FICHES.filter(f => !f.symbole && groupeDe(f) === SYMBOLES))
   ];
 
   const sensFiltres = f => f.sens.filter(s => (!etat.specialite || s.specialite === etat.specialite) && (!etat.type || s.type === etat.type));
 
+  /* Le mot cherché, préparé une seule fois pour toutes les fiches */
+  function preparerMot() {
+    const brut = etat.mot.trim(), mot = motif(brut);
+    return { brut, simple: simplifier(brut), motAbr: sansPoints(brut), partout: new RegExp(mot), enDebutDeMot: new RegExp("(^|[^a-z0-9])" + mot) };
+  }
+
   /* Donne les significations à montrer dans la liste, ou rien si la fiche ne correspond pas */
-  function correspond(fiche) {
+  function correspond(fiche, { brut, simple, motAbr, partout, enDebutDeMot }) {
     const sens = sensFiltres(fiche);
     if (!sens.length) return null;
-    const brut = etat.mot.trim();
     if (!brut) return { fiche, sens, rang: 0 };
-    const mot = motif(brut), motAbr = sansPoints(brut);
-    const contient = (t, regle) => !!t && regle.test(simplifier(t));
-    const partout = new RegExp(mot), enDebutDeMot = new RegExp("(^|[^a-z0-9])" + mot);
+    const contient = (t, regle) => !!t && regle.test(simplifierUneFois(t));
     const ecritures = [fiche.abr, ...(fiche.aussi || [])];
     /* Symboles : on compare le signe tel quel */
     if (ecritures.includes(brut)) return { fiche, sens, rang: 0 };
     if (motAbr) {
-      const abreviations = ecritures.map(sansPoints);
+      const abreviations = ecritures.map(e => simplifierUneFois(e).replace(/[.\s-]/g, ""));
       if (abreviations.includes(motAbr)) return { fiche, sens, rang: 1 };
       if (abreviations.some(a => a.startsWith(motAbr))) return { fiche, sens, rang: 2 };
     }
     /* Dans la description, le mot doit commencer comme un mot : « ace » ne trouve pas « placé » */
     const parTexte = s => [s.nom, s.anglais, s.appele, s.appelee].some(t => contient(t, partout)) || contient(s.texte, enDebutDeMot);
     /* Le type se cherche aussi, à partir de 4 lettres : « labo » trouve tout ce qui est « Labos » */
-    const parType = s => simplifier(brut).length >= 4 && simplifier(s.type).startsWith(simplifier(brut));
+    const parType = s => simple.length >= 4 && simplifierUneFois(s.type).startsWith(simple);
     const trouves = sens.filter(s => parTexte(s) || parType(s));
     if (trouves.some(s => contient(s.nom, partout))) return { fiche, sens: trouves, rang: 3 };
     if (contient(fiche.precision, partout)) return { fiche, sens, rang: 3 };
@@ -96,10 +116,11 @@
 
   function dessinerLettres() {
     const cherche = etat.mot.trim() !== "";
+    const remplies = new Set(toutes.filter(f => sensFiltres(f).length).map(groupeDe));
     /* « Tout » a une lettre vide : il montre toutes les abréviations */
     lettres.innerHTML = ["", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", SYMBOLES].map(l => {
       const texte = l || "Tout";
-      const vide = l && !toutes.some(f => groupeDe(f) === l && sensFiltres(f).length);
+      const vide = l && !remplies.has(l);
       const choisie = !cherche && l === etat.lettre;
       return `<button type="button" data-lettre="${l}" data-texte="${texte}" class="${texte.length > 1 ? "mot " : ""}${choisie ? "choisie" : ""}" aria-pressed="${choisie}"${vide && !choisie ? " disabled" : ""}>${texte}</button>`;
     }).join("");
@@ -126,8 +147,8 @@
   }
 
   function dessinerTout() {
-    const cherche = etat.mot.trim() !== "";
-    resultats = toutes.filter(f => cherche || !etat.lettre || groupeDe(f) === etat.lettre).map(correspond).filter(Boolean);
+    const cherche = etat.mot.trim() !== "", mot = preparerMot();
+    resultats = toutes.filter(f => cherche || !etat.lettre || groupeDe(f) === etat.lettre).map(f => correspond(f, mot)).filter(Boolean);
     if (cherche) resultats = resultats.map((r, i) => ({ r, i })).sort((x, y) => x.r.rang - y.r.rang || x.i - y.i).map(x => x.r);
 
     effacer.hidden = champ.value === "";
