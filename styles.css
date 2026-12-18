@@ -164,6 +164,11 @@ main {
 /* Choix qui ne contient encore aucune fiche */
 .menu button:disabled { color: #9aa8aa; background: none; }
 
+/* ----- Total du répertoire, au-dessus de la liste -----
+   Pour changer la grosseur du texte : font-size */
+
+.total { flex: none; padding: 2px 2px 12px; font-size: 15px; color: var(--noir); }
+
 /* ----- Nombre de résultats, et bouton « Réinitialiser » à droite ----- */
 
 .resume { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 2px 2px 12px; font-size: 15px; color: var(--noir); }

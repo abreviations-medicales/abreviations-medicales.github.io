@@ -146,6 +146,12 @@
     return `${n} résultat${n > 1 ? "s" : ""} ${ou.join(", ")}`;
   }
 
+  /* La ligne « 2 854 abréviations · 3 235 termes · 6 089 au total », au-dessus de la liste.
+     Elle se recompte toute seule d'après donnees.js : rien à changer ici après un ajout. */
+  const enChiffres = n => n.toLocaleString("fr-CA").replace(/\s/g, "\u00a0");
+  const nombreTermes = FICHES.reduce((somme, f) => somme + f.sens.length, 0);
+  $("total").textContent = `${enChiffres(FICHES.length)} abréviations · ${enChiffres(nombreTermes)} termes · ${enChiffres(FICHES.length + nombreTermes)} au total`;
+
   function dessinerTout() {
     const cherche = etat.mot.trim() !== "", mot = preparerMot();
     resultats = toutes.filter(f => cherche || !etat.lettre || groupeDe(f) === etat.lettre).map(f => correspond(f, mot)).filter(Boolean);
@@ -156,6 +162,7 @@
     dessinerMenu("specialite", "Spécialité", SPECIALITES, "Toutes");
     dessinerMenu("type", "Type", TYPES, "Tous");
     $("resume").hidden = !(cherche || etat.specialite || etat.type);
+    $("total").hidden = !$("resume").hidden;
     nombre.textContent = phraseNombre(resultats.length);
 
     if (!resultats.some(r => r.fiche === etat.fiche)) etat.fiche = resultats.length ? resultats[0].fiche : null;
